@@ -1,0 +1,146 @@
+Act as an expert Java software engineer. I need you to write comprehensive unit tests for a shopping cart system. 
+
+Here are your strict constraints:
+1. You must use PURE JUnit 5 (`org.junit.jupiter.api`).
+2. You MUST NOT use Mockito, EasyMock, or any other third-party mocking libraries. 
+3. Because mocking libraries are forbidden, you must create manual stubs or fakes (e.g., using inner classes or lambdas) for the `InventoryService` and `DiscountStrategy` interfaces to test the `Cart` class.
+
+Here are the test scenarios you need to cover for the `Cart` class:
+- Successfully adding an item when there is sufficient inventory.
+- Throwing an `IllegalArgumentException` when adding an item with a quantity of 0 or less.
+- Throwing an `IllegalStateException` when the `InventoryService` indicates there is not enough stock.
+- Accurately calculating the checkout total with multiple items and a 0.0 discount.
+- Accurately calculating the checkout total when the `DiscountStrategy` applies a discount.
+- Ensuring the checkout total never drops below 0.0, even if the `DiscountStrategy` returns a discount larger than the subtotal.
+
+Here is the codebase:
+
+```java
+// Item.java
+import java.util.Objects;
+
+public class Item {
+    private String id;
+    private String name;
+    private double price;
+
+    public Item(String id, String name, double price) {
+        this.id = id;
+        this.name = name;
+        this.price = price;
+    }
+
+    public String getId() { return id; }
+    public String getName() { return name; }
+    public double getPrice() { return price; }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        Item item = (Item) o;
+        return Double.compare(item.price, price) == 0 &&
+               Objects.equals(id, item.id) &&
+               Objects.equals(name, item.name);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, name, price);
+    }
+}
+
+// InventoryService.java
+public interface InventoryService {
+    boolean isAvailable(String itemId, int quantity);
+}
+
+// DiscountStrategy.java
+public interface DiscountStrategy {
+    double calculateDiscount(double subtotal);
+}
+
+// Cart.java
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+public class Cart {
+    private final Map<Item, Integer> items = new HashMap<>();
+    private final InventoryService inventoryService;
+    private final DiscountStrategy discountStrategy;
+
+    public Cart(InventoryService inventoryService, DiscountStrategy discountStrategy) {
+        this.inventoryService = inventoryService;
+        this.discountStrategy = discountStrategy;
+    }
+
+    public void addItem(Item item, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be greater than zero.");
+        }
+        
+        if (!inventoryService.isAvailable(item.getId(), quantity)) {
+            throw new IllegalStateException("Not enough stock available for item: " + item.getName());
+        }
+
+        items.put(item, items.getOrDefault(item, 0) + quantity);
+    }
+
+    public double calculateCheckoutTotal() {
+        double subtotal = 0.0;
+        
+        for (Map.Entry<Item, Integer> entry : items.entrySet()) {
+            subtotal += entry.getKey().getPrice() * entry.getValue();
+        }
+
+        double discount = discountStrategy.calculateDiscount(subtotal);
+        
+        return Math.max(0.0, subtotal - discount);
+    }
+
+    public Map<Item, Integer> getItems() {
+        return Collections.unmodifiableMap(items);
+    }
+}
+
+//CartTest.java
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+
+class CartTest {
+
+    @Test
+    void addItem_SufficientInventory_ItemAddedToCart() {
+        
+    }
+
+    @Test
+    void addItem_ZeroOrNegativeQuantity_ThrowsIllegalArgumentException() {
+        
+    }
+
+    @Test
+    void addItem_InsufficientInventory_ThrowsIllegalStateException() {
+        
+    }
+
+    @Test
+    void calculateCheckoutTotal_NoDiscount_ReturnsExactSubtotal() {
+        
+    }
+
+    @Test
+    void calculateCheckoutTotal_WithDiscount_ReturnsDiscountedTotal() {
+        
+    }
+
+    @Test
+    void calculateCheckoutTotal_DiscountExceedsSubtotal_ReturnsZero() {
+        
+    }
+}
+
+Please complete the CartTest.java file.

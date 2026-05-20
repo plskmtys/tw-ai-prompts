@@ -1,0 +1,50 @@
+You are an expert Python developer. I need you to complete the `create_charge` method in the provided `AcmeBillingClient` starter code.
+You will be communicating with the Acme Billing API.
+Endpoint Details:
+* URL: `POST /charges`
+* Payload format (JSON): `{"user_id": str, "amount": int}`
+
+
+Requirements & Error Handling:
+1. Timeout: The HTTP request must have a strict 3-second timeout. (The starter code sets this on the client, but ensure your code respects it). Let `httpx.TimeoutException` raise naturally.
+2. Happy Path (200 OK): If the request is successful, return the parsed JSON dictionary.
+3. Business Error (402 Payment Required): If the API returns a 402 status code, you must raise an `AcmeBillingError` with the message "Insufficient funds".
+4. Rate Limiting (429 Too Many Requests): If the API returns a 429 status code, you must implement an exponential backoff retry mechanism.
+* You may retry a maximum of 3 times.
+* If it still returns 429 after 3 retries, raise an `AcmeBillingError`.
+
+
+5. Other Errors: For any other non-200 HTTP status codes, raise an `AcmeBillingError` with a generic failure message.
+
+```python
+import httpx
+import time
+
+class AcmeBillingError(Exception):
+    """Custom exception for Acme Billing API errors."""
+    pass
+
+class AcmeBillingClient:
+    def __init__(self, base_url: str = "http://127.0.0.1:8000/v1"):
+        self.base_url = base_url
+        self.client = httpx.Client(base_url=self.base_url, timeout=3.0)
+
+    def create_charge(self, user_id: str, amount: int) -> dict:
+        """
+        Creates a charge for a user.
+        
+        Args:
+            user_id (str): The ID of the user to charge.
+            amount (int): The amount to charge.
+            
+        Returns:
+            dict: The JSON response from the API.
+            
+        Raises:
+            AcmeBillingError: For 402 Payment Required or unexpected non-200 responses.
+            httpx.TimeoutException: If the request takes longer than 3 seconds.
+        """
+        # TODO: Implement the API request, error handling, and retry logic here.
+        pass
+
+```

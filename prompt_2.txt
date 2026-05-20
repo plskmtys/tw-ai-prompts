@@ -1,0 +1,168 @@
+You are an expert C++ developer, whose task is to find and fix a bug in a C++ program.
+This code implements a doubly linked list and an LRU cache in C++.
+
+#include <chrono>
+#include <iostream>
+#include <optional>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+template <typename T> class DoublyLinkedList {
+public:
+  struct Node {
+    T data;
+    Node *prev;
+    Node *next;
+
+    explicit Node(const T &value) : data(value), prev(nullptr), next(nullptr) {}
+  };
+
+private:
+  Node *head_;
+  Node *tail_;
+
+public:
+  DoublyLinkedList() : head_(nullptr), tail_(nullptr) {}
+
+  ~DoublyLinkedList() { clear(); }
+
+  DoublyLinkedList(const DoublyLinkedList &) = delete;
+  DoublyLinkedList &operator=(const DoublyLinkedList &) = delete;
+
+  Node *front() const { return head_; }
+
+  Node *emplace_front(const T &value) {
+    Node *new_node = new Node(value);
+    new_node->next = head_;
+
+    if (head_ != nullptr) {
+      head_->prev = new_node;
+    } else {
+      tail_ = new_node;
+    }
+
+    head_ = new_node;
+    return new_node;
+  }
+
+  void move_to_front(Node *node) {
+    if (node == nullptr || node == head_) {
+      return;
+    }
+
+    if (node->prev != nullptr) {
+      node->prev->next = node->next;
+    }
+    if (node->next != nullptr) {
+      node->next->prev = node->prev;
+    } else {
+      tail_ = node->prev;
+    }
+
+    node->prev = nullptr;
+    node->next = head_;
+    if (head_ != nullptr) {
+      head_->prev = node;
+    }
+    head_ = node;
+  }
+
+  const T &back() const {
+    if (tail_ == nullptr) {
+      throw std::runtime_error("Cannot access back of an empty list");
+    }
+    return tail_->data;
+  }
+
+  void pop_back() {
+    if (tail_ == nullptr) {
+      return;
+    }
+
+    Node *to_remove = tail_;
+    tail_ = tail_->prev;
+
+    if (tail_ != nullptr) {
+      tail_->next = nullptr;
+      delete to_remove;
+    } else {
+      head_ = nullptr;
+    }
+  }
+
+  void clear() {
+    while (tail_ != nullptr) {
+      pop_back();
+    }
+  }
+};
+
+template <typename K, typename V> class LRUCache {
+private:
+  size_t capacity_;
+
+  using KeyValuePair = std::pair<K, V>;
+  DoublyLinkedList<KeyValuePair> items_;
+
+  using ListNode = typename DoublyLinkedList<KeyValuePair>::Node;
+  std::unordered_map<K, ListNode *> cache_;
+
+public:
+  explicit LRUCache(size_t capacity) : capacity_(capacity) {
+    if (capacity_ == 0) {
+      throw std::invalid_argument("Cache capacity must be greater than 0");
+    }
+  }
+
+  std::optional<V> get(const K &key) {
+    auto it = cache_.find(key);
+
+    if (it == cache_.end()) {
+      return std::nullopt;
+    }
+
+    items_.move_to_front(it->second);
+
+    return it->second->data.second;
+  }
+
+  void put(const K &key, const V &value) {
+    auto it = cache_.find(key);
+
+    if (it != cache_.end()) {
+      it->second->data.second = value;
+      items_.move_to_front(it->second);
+      return;
+    }
+
+    if (cache_.size() == capacity_) {
+      const auto &lru_item = items_.back();
+      const auto lru_key = lru_item.first;
+      items_.pop_back();
+      cache_[lru_key] = nullptr;
+    }
+
+    auto *new_node = items_.emplace_front({key, value});
+    cache_[key] = new_node;
+  }
+
+  size_t size() const { return cache_.size(); }
+};
+
+when running a black-box test in the main function, the program throws the following error:
+Exception has occurred.
+Segmentation fault
+
+Call stack:
+std::_Optional_payload_base<int>::_Storage<int, true>::_Storage<int&>(std::_Optional_payload_base<int>::_Storage<int, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:214)
+std::_Optional_payload_base<int>::_Optional_payload_base<int&>(std::_Optional_payload_base<int> * const this, std::in_place_t __tag) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:126)
+std::_Optional_payload<int, true, true, true>::_Optional_payload_base<int&>(std::_Optional_payload<int, true, true, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:339)
+std::_Optional_base<int, true, true>::_Optional_base<int&, false>(std::_Optional_base<int, true, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:650)
+std::optional<int>::optional<int&, true>(std::optional<int> * const this, int & __t) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:749)
+LRUCache<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int>::get(LRUCache<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int> * const this, const std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > & key) (c:\data\uni\s6\onlab\kodok\slm\debug\src\lru_e.cpp:126)
+main() (c:\data\uni\s6\onlab\kodok\slm\debug\src\lru_e.cpp:159)
+
+find the bug (or bugs) that is causing the issue and output the fixed code!
