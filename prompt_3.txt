@@ -1,155 +1,170 @@
 You are an expert C++ developer, whose task is to find and fix a bug in a C++ program.
-This code implements a thread-safe queue in C++:
+when generating code, do not use any comments.
+This code implements a doubly linked list and an LRU cache in C++.
 
 #include <chrono>
-#include <condition_variable>
 #include <iostream>
-#include <mutex>
-#include <queue>
+#include <optional>
+#include <random>
+#include <stdexcept>
 #include <string>
-#include <thread>
+#include <unordered_map>
 #include <vector>
 
-template <typename T> class SafeQueue {
+template <typename T> class DoublyLinkedList {
+public:
+  struct Node {
+    T data;
+    Node *prev;
+    Node *next;
+
+    explicit Node(const T &value) : data(value), prev(nullptr), next(nullptr) {}
+  };
+
 private:
-  std::queue<T> queue_;
-  std::mutex mutex_;
-  std::mutex aux_mutex_; // intentionally added for deadlock bug
-  std::condition_variable cond_var_;
-  bool stop_ = false;
+  Node *head_;
+  Node *tail_;
 
 public:
-  void push(T item) {
-    // lock in one order (mutex_ then aux_mutex_) -- other functions lock in
-    // the opposite order to create a deadlock condition
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      std::lock_guard<std::mutex> lock2(aux_mutex_);
-      queue_.push(std::move(item));
+  DoublyLinkedList() : head_(nullptr), tail_(nullptr) {}
+
+  ~DoublyLinkedList() { clear(); }
+
+  DoublyLinkedList(const DoublyLinkedList &) = delete;
+  DoublyLinkedList &operator=(const DoublyLinkedList &) = delete;
+
+  Node *front() const { return head_; }
+
+  Node *emplace_front(const T &value) {
+    Node *new_node = new Node(value);
+    new_node->next = head_;
+
+    if (head_ != nullptr) {
+      head_->prev = new_node;
+    } else {
+      tail_ = new_node;
     }
-    cond_var_.notify_one();
+
+    head_ = new_node;
+    return new_node;
   }
 
-  bool pop(T &item) {
-    // Intentionally incorrect usage: create a properly-locked unique_lock
-    // but then wait on a different, unlocked unique_lock (bad_lock).
-    // This simulates "forgetting to use the proper unique_lock before wait".
-    std::unique_lock<std::mutex> lock(mutex_);
-    std::unique_lock<std::mutex> bad_lock; // does not own the mutex
-
-    // Wait using the wrong lock (bad_lock) -- this is incorrect and may
-    // throw or misbehave at runtime.
-    cond_var_.wait(bad_lock, [this]() { return !queue_.empty() || stop_; });
-
-    if (stop_ && queue_.empty()) {
-      return false;
+  void move_to_front(Node *node) {
+    if (node == nullptr || node == head_) {
+      return;
     }
 
-    // Create a race condition by unlocking the main lock before accessing
-    // and modifying the queue. This intentionally modifies shared data
-    // outside the protection of the mutex.
-    lock.unlock();
+    if (node->prev != nullptr) {
+      node->prev->next = node->next;
+    }
+    if (node->next != nullptr) {
+      node->next->prev = node->prev;
+    } else {
+      tail_ = node->prev;
+    }
 
-    // Race: another thread may change queue_ between these operations.
-    item = std::move(queue_.front());
-    queue_.pop();
-    return true;
+    node->prev = nullptr;
+    node->next = head_;
+    if (head_ != nullptr) {
+      head_->prev = node;
+    }
+    head_ = node;
   }
 
-  void shutdown() {
-    // Locking in the opposite order compared to push() to induce a
-    // potential deadlock when push() and shutdown() run concurrently.
-    {
-      std::lock_guard<std::mutex> lock2(aux_mutex_);
-      std::lock_guard<std::mutex> lock(mutex_);
-      stop_ = true;
+  const T &back() const {
+    if (tail_ == nullptr) {
+      throw std::runtime_error("Cannot access back of an empty list");
     }
-    cond_var_.notify_all();
+    return tail_->data;
+  }
+
+  void pop_back() {
+    if (tail_ == nullptr) {
+      return;
+    }
+
+    Node *to_remove = tail_;
+    tail_ = tail_->prev;
+
+    if (tail_ != nullptr) {
+      tail_->next = nullptr;
+      delete to_remove;
+    } else {
+      head_ = nullptr;
+    }
+  }
+
+  void clear() {
+    while (tail_ != nullptr) {
+      pop_back();
+    }
   }
 };
 
-std::mutex print_mutex;
-void print_msg(const std::string &msg) {
-  std::lock_guard<std::mutex> lock(print_mutex);
-  std::cout << msg << "\n";
-}
+template <typename K, typename V> class LRUCache {
+private:
+  size_t capacity_;
 
-void producer(int id, SafeQueue<int> &sq, int num_tasks) {
-  for (int i = 0; i < num_tasks; ++i) {
-    int task = (id * 100) + i;
-    sq.push(task);
-    print_msg("[Producer " + std::to_string(id) +
-              "] Pushed task: " + std::to_string(task));
+  using KeyValuePair = std::pair<K, V>;
+  DoublyLinkedList<KeyValuePair> items_;
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
-}
+  using ListNode = typename DoublyLinkedList<KeyValuePair>::Node;
+  std::unordered_map<K, ListNode *> cache_;
 
-void consumer(int id, SafeQueue<int> &sq) {
-  int task;
-  while (sq.pop(task)) {
-    print_msg("   -> [Consumer " + std::to_string(id) +
-              "] Processed task: " + std::to_string(task));
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));
-  }
-  print_msg("   -> [Consumer " + std::to_string(id) + "] Shutting down.");
-}
-
-int main() {
-  SafeQueue<int> task_queue;
-
-  const int num_producers = 2;
-  const int num_consumers = 3;
-  const int tasks_per_producer = 5;
-
-  std::vector<std::thread> producers;
-  std::vector<std::thread> consumers;
-
-  for (int i = 0; i < num_consumers; ++i) {
-    consumers.emplace_back(consumer, i + 1, std::ref(task_queue));
+public:
+  explicit LRUCache(size_t capacity) : capacity_(capacity) {
+    if (capacity_ == 0) {
+      throw std::invalid_argument("Cache capacity must be greater than 0");
+    }
   }
 
-  for (int i = 0; i < num_producers; ++i) {
-    producers.emplace_back(producer, i + 1, std::ref(task_queue),
-                           tasks_per_producer);
+  std::optional<V> get(const K &key) {
+    auto it = cache_.find(key);
+
+    if (it == cache_.end()) {
+      return std::nullopt;
+    }
+
+    items_.move_to_front(it->second);
+
+    return it->second->data.second;
   }
 
-  for (auto &p : producers) {
-    p.join();
+  void put(const K &key, const V &value) {
+    auto it = cache_.find(key);
+
+    if (it != cache_.end()) {
+      it->second->data.second = value;
+      items_.move_to_front(it->second);
+      return;
+    }
+
+    if (cache_.size() == capacity_) {
+      const auto &lru_item = items_.back();
+      const auto lru_key = lru_item.first;
+      items_.pop_back();
+      cache_[lru_key] = nullptr;
+    }
+
+    auto *new_node = items_.emplace_front({key, value});
+    cache_[key] = new_node;
   }
-  print_msg("All producers have finished. Initiating shutdown sequence...");
 
-  task_queue.shutdown();
+  size_t size() const { return cache_.size(); }
+};
 
-  for (auto &c : consumers) {
-    c.join();
-  }
-
-  std::cout << "\nAll tasks processed safely. Main thread exiting.\n";
-  return 0;
-}
-
-when running a test in the main function, the program throws the following error:
+when running a black-box test in the main function, the program throws the following error:
 Exception has occurred.
 Segmentation fault
 
 Call stack:
-libwinpthread-1.dll![Unknown/Just-In-Time compiled code] (Unknown Source:0)
-std::condition_variable::wait<SafeQueue<int>::pop(int&)::{lambda()#1}>(std::unique_lock<std::mutex>&, SafeQueue<int>::pop(int&)::{lambda()#1})(std::condition_variable * const this, std::unique_lock<std::mutex> & __lock, struct {...} __p) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\condition_variable:105)
-SafeQueue<int>::pop(SafeQueue<int> * const this, int & item) (c:\data\uni\s6\onlab\kodok\slm\debug\src\queue_e.cpp:39)
-consumer(int id, SafeQueue<int> & sq) (c:\data\uni\s6\onlab\kodok\slm\debug\src\queue_e.cpp:87)
-std::__invoke_impl<void, void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > >(void (*&&)(int, SafeQueue<int> &) __f) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\invoke.h:61)
-std::__invoke<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > >(void (*&&)(int, SafeQueue<int> &) __fn) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\invoke.h:96)
-std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > >::_M_invoke<0ull, 1ull, 2ull>(std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > > * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\std_thread.h:292)
-std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > >::operator()(std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > > * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\std_thread.h:299)
-std::thread::_State_impl<std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > > >::_M_run(std::thread::_State_impl<std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > > > * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\std_thread.h:244)
-libstdc++-6.dll!std::execute_native_thread_routine(void * __p) (\mnt\agent\work\6fd90e162f10a03f\artifacts-mingw\makepkg\build\gcc\src\gcc-13.1.0\libstdc++-v3\src\c++11\thread.cc:104)
-libwinpthread-1.dll![Unknown/Just-In-Time compiled code] (Unknown Source:0)
-msvcrt.dll!msvcrt!_beginthreadex (Unknown Source:0)
-msvcrt.dll!msvcrt!_endthreadex (Unknown Source:0)
-kernel32.dll!KERNEL32!BaseThreadInitThunk (Unknown Source:0)
-ntdll.dll!ntdll!RtlUserThreadStart (Unknown Source:0)
-[Unknown/Just-In-Time compiled code] (Unknown Source:0)
+std::_Optional_payload_base<int>::_Storage<int, true>::_Storage<int&>(std::_Optional_payload_base<int>::_Storage<int, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:214)
+std::_Optional_payload_base<int>::_Optional_payload_base<int&>(std::_Optional_payload_base<int> * const this, std::in_place_t __tag) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:126)
+std::_Optional_payload<int, true, true, true>::_Optional_payload_base<int&>(std::_Optional_payload<int, true, true, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:339)
+std::_Optional_base<int, true, true>::_Optional_base<int&, false>(std::_Optional_base<int, true, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:650)
+std::optional<int>::optional<int&, true>(std::optional<int> * const this, int & __t) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:749)
+LRUCache<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int>::get(LRUCache<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int> * const this, const std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > & key) (c:\data\uni\s6\onlab\kodok\slm\debug\src\lru_e.cpp:126)
+main() (c:\data\uni\s6\onlab\kodok\slm\debug\src\lru_e.cpp:159)
 
 find the bug (or bugs) that is causing the issue and output the fixed code!
+At the end of your response, include the whole completed c++ file in one piece between <answer> </answer> tags. do not use any comments in your code.

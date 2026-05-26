@@ -19,9 +19,9 @@ Remaining Lines (max 2000): Space-separated pairs of <distance_in_meters>
 Overrides default.
 
 `String (4-30 chars)`: Enters a settlement. The string is the settlement name.
-Default speed limit becomes 50 km/h.
+Default AND Active speed limit becomes 50 km/h.
 
-`]`: Exits the current settlement. Default speed limit reverts to 90 km/h.
+`]`: Exits the current settlement. Default AND Active speed limit reverts to 90 km/h.
 
 `#`: Crossroad. Cancels any active speed limit sign, reverting to the current
 default limit (50 or 90).
@@ -42,6 +42,8 @@ default limit (50 or 90).
   program has read/write access to it. the input files are in the "./in/" folder, and the output files should go into the "./out" folder.
 
 - Pay attention to type safety to comply with pylance and pyright.
+
+At the end of your response, include the whole completed python file in one piece between <answer> </answer> tags.
 
 ```
 from __future__ import annotations

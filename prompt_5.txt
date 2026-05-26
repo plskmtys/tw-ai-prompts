@@ -1,146 +1,57 @@
-Act as an expert Java software engineer. I need you to write comprehensive unit tests for a shopping cart system. 
+You are an expert Python developer. I need you to complete the `create_charge` method in the provided `AcmeBillingClient` starter code.
+You will be communicating with the Acme Billing API.
+Endpoint Details:
+* URL: `POST /charges`
+* Payload format (JSON): `{"user_id": str, "amount": int}`
 
-Here are your strict constraints:
-1. You must use PURE JUnit 5 (`org.junit.jupiter.api`).
-2. You MUST NOT use Mockito, EasyMock, or any other third-party mocking libraries. 
-3. Because mocking libraries are forbidden, you must create manual stubs or fakes (e.g., using inner classes or lambdas) for the `InventoryService` and `DiscountStrategy` interfaces to test the `Cart` class.
 
-Here are the test scenarios you need to cover for the `Cart` class:
-- Successfully adding an item when there is sufficient inventory.
-- Throwing an `IllegalArgumentException` when adding an item with a quantity of 0 or less.
-- Throwing an `IllegalStateException` when the `InventoryService` indicates there is not enough stock.
-- Accurately calculating the checkout total with multiple items and a 0.0 discount.
-- Accurately calculating the checkout total when the `DiscountStrategy` applies a discount.
-- Ensuring the checkout total never drops below 0.0, even if the `DiscountStrategy` returns a discount larger than the subtotal.
+API Documentation:
+POST /v1/charges
+200 OK: {"status": "success", "transaction_id": "..."}
+402 Payment Required: {"error": "insufficient_funds"}
+429 Too Many Requests: {"error": "rate_limit_exceeded"}
 
-Here is the codebase:
+Business Requirements:
+- Return the raw response data on success.
+- If the user doesn't have enough money, raise an AcmeBillingError with "Insufficient funds".
+- If the server is overloaded, try up to 3 more times before giving up.
+- Because this is a billing API, you must ensure that network retries do not result in double-charging the user. Use the HTTP header `X-Idempotency-Key` with a uniquely generated UUIDv4 to identify the transaction.
+- Any other server misbehavior should result in a generic AcmeBillingError.
 
-```java
-// Item.java
-import java.util.Objects;
 
-public class Item {
-    private String id;
-    private String name;
-    private double price;
+5. Other Errors: For any other non-200 HTTP status codes, raise an `AcmeBillingError` with a generic failure message.
 
-    public Item(String id, String name, double price) {
-        this.id = id;
-        this.name = name;
-        this.price = price;
-    }
+At the end of your response, include the whole completed python client file in one piece between <answer> </answer> tags. do not use any comments in your code.
 
-    public String getId() { return id; }
-    public String getName() { return name; }
-    public double getPrice() { return price; }
+```python
+import httpx
+import time
 
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        Item item = (Item) o;
-        return Double.compare(item.price, price) == 0 &&
-               Objects.equals(id, item.id) &&
-               Objects.equals(name, item.name);
-    }
+class AcmeBillingError(Exception):
+    """Custom exception for Acme Billing API errors."""
+    pass
 
-    @Override
-    public int hashCode() {
-        return Objects.hash(id, name, price);
-    }
-}
+class AcmeBillingClient:
+    def __init__(self, base_url: str = "http://127.0.0.1:8000/v1"):
+        self.base_url = base_url
+        self.client = httpx.Client(base_url=self.base_url, timeout=3.0)
 
-// InventoryService.java
-public interface InventoryService {
-    boolean isAvailable(String itemId, int quantity);
-}
-
-// DiscountStrategy.java
-public interface DiscountStrategy {
-    double calculateDiscount(double subtotal);
-}
-
-// Cart.java
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-
-public class Cart {
-    private final Map<Item, Integer> items = new HashMap<>();
-    private final InventoryService inventoryService;
-    private final DiscountStrategy discountStrategy;
-
-    public Cart(InventoryService inventoryService, DiscountStrategy discountStrategy) {
-        this.inventoryService = inventoryService;
-        this.discountStrategy = discountStrategy;
-    }
-
-    public void addItem(Item item, int quantity) {
-        if (quantity <= 0) {
-            throw new IllegalArgumentException("Quantity must be greater than zero.");
-        }
+    def create_charge(self, user_id: str, amount: int) -> dict:
+        """
+        Creates a charge for a user.
         
-        if (!inventoryService.isAvailable(item.getId(), quantity)) {
-            throw new IllegalStateException("Not enough stock available for item: " + item.getName());
-        }
+        Args:
+            user_id (str): The ID of the user to charge.
+            amount (int): The amount to charge.
+            
+        Returns:
+            dict: The JSON response from the API.
+            
+        Raises:
+            AcmeBillingError: For 402 Payment Required or unexpected non-200 responses.
+            httpx.TimeoutException: If the request takes longer than 3 seconds.
+        """
+        # TODO: Implement the API request, error handling, and retry logic here.
+        pass
 
-        items.put(item, items.getOrDefault(item, 0) + quantity);
-    }
-
-    public double calculateCheckoutTotal() {
-        double subtotal = 0.0;
-        
-        for (Map.Entry<Item, Integer> entry : items.entrySet()) {
-            subtotal += entry.getKey().getPrice() * entry.getValue();
-        }
-
-        double discount = discountStrategy.calculateDiscount(subtotal);
-        
-        return Math.max(0.0, subtotal - discount);
-    }
-
-    public Map<Item, Integer> getItems() {
-        return Collections.unmodifiableMap(items);
-    }
-}
-
-//CartTest.java
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
-
-import java.util.Map;
-
-class CartTest {
-
-    @Test
-    void addItem_SufficientInventory_ItemAddedToCart() {
-        
-    }
-
-    @Test
-    void addItem_ZeroOrNegativeQuantity_ThrowsIllegalArgumentException() {
-        
-    }
-
-    @Test
-    void addItem_InsufficientInventory_ThrowsIllegalStateException() {
-        
-    }
-
-    @Test
-    void calculateCheckoutTotal_NoDiscount_ReturnsExactSubtotal() {
-        
-    }
-
-    @Test
-    void calculateCheckoutTotal_WithDiscount_ReturnsDiscountedTotal() {
-        
-    }
-
-    @Test
-    void calculateCheckoutTotal_DiscountExceedsSubtotal_ReturnsZero() {
-        
-    }
-}
-
-Please complete the CartTest.java file.
+```

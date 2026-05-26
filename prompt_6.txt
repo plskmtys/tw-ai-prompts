@@ -1,359 +1,147 @@
-Translate the provided Python traffic parser to modern C++.
-
-Requirements:
-
-Structures: Convert @dataclass and Enum to C++ classes and enum class. Map Python Optional to the most efficient C++ equivalent.
-I/O: Use std::filesystem for path resolution (BASE_DIR / "in") and directory creation ("out").
-Parsing: Replace split(), strip(), and isdigit() with the most appropriate C++ alternative.
-Logic: Strictly preserve the algorithms, math, and output formats for task2() through task6().
-Architecture: The output should be a single-file C++ program with the exact functionality if the original python script.
-
-python code:
-from __future__ import annotations
-
-from dataclasses import dataclass, field
-from enum import Enum
-from pathlib import Path
-from typing import Optional
-
-BASE_DIR = Path(__file__).parent
-
-
-class EventKind(Enum):
-    SPEED_LIMIT = "speed_limit"
-    TOWN_START = "town_start"
-    TOWN_END = "town_end"
-    JUNCTION = "junction"
-    SPEED_RESET = "speed_reset"
-
-
-@dataclass(frozen=True)
-class RoadEvent:
-    position: int
-    kind: EventKind
-    raw_value: str
-    speed_limit: Optional[int] = None
-    town_name: Optional[str] = None
-
-
-@dataclass
-class TownSection:
-    name: str
-    start_position: int
-    end_position: int
-
-
-@dataclass
-class SpeedLimitSection:
-    limit: int
-    start_position: int
-    end_position: int
-
-
-@dataclass
-class RoadObservation:
-    road_length: int
-    events: list[RoadEvent] = field(default_factory=list)
-    towns: list[TownSection] = field(default_factory=list)
-    speed_limits: list[SpeedLimitSection] = field(default_factory=list)
-
-    def add_event(self, event: RoadEvent) -> None:
-        self.events.append(event)
-
-    def add_town(self, town: TownSection) -> None:
-        self.towns.append(town)
-
-    def add_speed_limit(self, speed_limit: SpeedLimitSection) -> None:
-        self.speed_limits.append(speed_limit)
-
-    def sort_events(self) -> None:
-        self.events.sort(key=lambda event: event.position)
-
-
-class RoadDataParser:
-    def __init__(self, source: str | Path) -> None:
-        self.source = Path(source)
-
-    def parse(self) -> RoadObservation:
-        lines = self._read_lines()
-        if not lines:
-            raise ValueError("The input file is empty.")
-
-        road_length = int(lines[0])
-        observation = RoadObservation(road_length=road_length)
-
-        # Temporary variables for the "construction state"
-        active_town_name: Optional[str] = None
-        active_town_start: Optional[int] = None
-
-        active_limit_val: Optional[int] = None
-        active_limit_start: Optional[int] = None
-
-        for line in lines[1:]:
-            position, token = self._parse_line(line)
-            event = self._build_event(position, token)
-            observation.add_event(event)
-
-            # Town Logic
-            if event.kind is EventKind.TOWN_START:
-                active_town_name = event.town_name
-                active_town_start = position
-            elif event.kind is EventKind.TOWN_END:
-                if active_town_name is not None and active_town_start is not None:
-                    # Construct the fully typed, completed object
-                    observation.add_town(
-                        TownSection(active_town_name, active_town_start, position)
-                    )
-                    active_town_name = None
-                    active_town_start = None
-
-            # Speed Limit Sign Logic
-            if event.kind is EventKind.SPEED_LIMIT:
-                if active_limit_val is not None and active_limit_start is not None:
-                    # Close the previous limit before starting a new one
-                    observation.add_speed_limit(
-                        SpeedLimitSection(
-                            active_limit_val, active_limit_start, position
-                        )
-                    )
-                active_limit_val = event.speed_limit
-                active_limit_start = position
-            elif event.kind in (EventKind.SPEED_RESET, EventKind.JUNCTION):
-                if active_limit_val is not None and active_limit_start is not None:
-                    observation.add_speed_limit(
-                        SpeedLimitSection(
-                            active_limit_val, active_limit_start, position
-                        )
-                    )
-                    active_limit_val = None
-                    active_limit_start = None
-
-        # Clean up: If a speed limit was never cancelled, it stays active until the road ends
-        if active_limit_val is not None and active_limit_start is not None:
-            observation.add_speed_limit(
-                SpeedLimitSection(active_limit_val, active_limit_start, road_length)
-            )
-
-        observation.sort_events()
-        return observation
-
-    def _read_lines(self) -> list[str]:
-        return [
-            line.strip()
-            for line in self.source.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
-
-    @staticmethod
-    def _parse_line(line: str) -> tuple[int, str]:
-        parts = line.split(maxsplit=1)
-        return int(parts[0]), parts[1].strip()
-
-    @staticmethod
-    def _build_event(position: int, token: str) -> RoadEvent:
-        if token == "#":
-            return RoadEvent(
-                position=position, kind=EventKind.JUNCTION, raw_value=token
-            )
-        if token == "%":
-            return RoadEvent(
-                position=position, kind=EventKind.SPEED_RESET, raw_value=token
-            )
-        if token == "]":
-            return RoadEvent(
-                position=position, kind=EventKind.TOWN_END, raw_value=token
-            )
-        if token.isdigit():
-            return RoadEvent(
-                position=position,
-                kind=EventKind.SPEED_LIMIT,
-                raw_value=token,
-                speed_limit=int(token),
-            )
-        return RoadEvent(
-            position=position,
-            kind=EventKind.TOWN_START,
-            raw_value=token,
-            town_name=token,
-        )
-
-
-def load_road_observation(path: str | Path | None = None) -> RoadObservation:
-    if path is None:
-        path = BASE_DIR / "in" / "ut.txt"
-    else:
-        path = Path(path)
-        if not path.is_absolute():
-            path = BASE_DIR / path
-    return RoadDataParser(path).parse()
-
-
-# TASK 2: Write all saved town names into a file named task2.txt. Each line should contain one town name.
-def task2(road_observation: RoadObservation) -> None:
-    out_path = BASE_DIR / "out" / "task2.txt"
-    out_path.parent.mkdir(exist_ok=True, parents=True)
-
-    town_names = [town.name for town in road_observation.towns]
-    out_path.write_text("\n".join(town_names) + "\n", encoding="utf-8")
-
-
-# TASK 3: Read the number (float) found in 3distance.txt, indicating the first X kilometers of the road section to be examined! Specify the lowest speed limit on this section! Note that speed limits are not only set by speed limit signs. Write your result into task3.txt.
-def task3(road_observation: RoadObservation) -> None:
-    in_path = BASE_DIR / "in" / "3distance.txt"
-    out_path = BASE_DIR / "out" / "task3.txt"
-    out_path.parent.mkdir(exist_ok=True, parents=True)
-
-    if not in_path.exists():
-        return
-
-    dist_km = float(in_path.read_text(encoding="utf-8").strip())
-    dist_m = dist_km * 1000.0
-
-    last_pos = 0
-    active_sign: Optional[int] = None
-    in_town = False
-    lowest_limit = 90
-
-    for event in road_observation.events:
-        pos = event.position
-
-        # Calculate overlapping intervals of rules
-        if pos > last_pos:
-            current_default = 50 if in_town else 90
-            current_limit = active_sign if active_sign is not None else current_default
-
-            if last_pos < dist_m:
-                if current_limit < lowest_limit:
-                    lowest_limit = current_limit
-            last_pos = pos
-
-        # Update state based on the current event
-        if event.kind is EventKind.TOWN_START:
-            in_town = True
-        elif event.kind is EventKind.TOWN_END:
-            in_town = False
-        elif event.kind is EventKind.SPEED_LIMIT:
-            active_sign = event.speed_limit
-        elif event.kind in (EventKind.JUNCTION, EventKind.SPEED_RESET):
-            active_sign = None
-
-    # Process the final section up to the road length, if requested distance stretches past events
-    if last_pos < road_observation.road_length and last_pos < dist_m:
-        current_default = 50 if in_town else 90
-        current_limit = active_sign if active_sign is not None else current_default
-        if current_limit < lowest_limit:
-            lowest_limit = current_limit
-
-    out_path.write_text(str(lowest_limit) + "\n", encoding="utf-8")
-
-
-# TASK 4: Determine what percentage of the road recorded in the input file runs within a town! The total length of the road is given in the first line of the input file. Print the result in task4.txt to two decimal places.
-def task4(road_observation: RoadObservation) -> None:
-    out_path = BASE_DIR / "out" / "task4.txt"
-    out_path.parent.mkdir(exist_ok=True, parents=True)
-
-    if road_observation.road_length <= 0:
-        return
-
-    town_length = sum(t.end_position - t.start_position for t in road_observation.towns)
-    percentage = (town_length / road_observation.road_length) * 100.0
-
-    out_path.write_text(f"{percentage:.2f}\n", encoding="utf-8")
-
-
-# TASK 5: Read the town names in 5limit.txt. Each line contains one town name. For each town, count the speed limit signs in the town, and the length of the road. Write the results into a file named task5.txt, separated by commas: Townname,n_of_signs,road_len
-def task5(road_observation: RoadObservation) -> None:
-    in_path = BASE_DIR / "in" / "5limit.txt"
-    out_path = BASE_DIR / "out" / "task5.txt"
-    out_path.parent.mkdir(exist_ok=True, parents=True)
-
-    if not in_path.exists():
-        return
-
-    target_towns = [
-        line.strip()
-        for line in in_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    town_map = {t.name: t for t in road_observation.towns}
-
-    lines = []
-    for t_name in target_towns:
-        if t_name in town_map:
-            t = town_map[t_name]
-            length = t.end_position - t.start_position
-
-            count = sum(
-                1
-                for e in road_observation.events
-                if e.kind is EventKind.SPEED_LIMIT
-                and t.start_position <= e.position <= t.end_position
-            )
-
-            lines.append(f"{t_name},{count},{length}")
-
-    if lines:
-        out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-# TASK 6: Read the town names in 6closest.txt. Each line contains one town name. For each town, return the name of the town closest to it. Print the results into a file named task6.txt, separated by newlines. (The distance between two towns refers to the difference between the end of the previous town and the beginning of the next town along the road.) If the distances between the two neighboring towns are equal, enter the one closer to the starting point of the observation! Note that the first and last towns each have only one neighbor! You may assume that the section of the road described by the original observation input file passes through at least two towns.
-def task6(road_observation: RoadObservation) -> None:
-    in_path = BASE_DIR / "in" / "6closest.txt"
-    out_path = BASE_DIR / "out" / "task6.txt"
-    out_path.parent.mkdir(exist_ok=True, parents=True)
-
-    if not in_path.exists():
-        return
-
-    target_towns = [
-        line.strip()
-        for line in in_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    towns = road_observation.towns
-
-    if len(towns) < 2:
-        return
-
-    closest_map = {}
-    for i, t in enumerate(towns):
-        if i == 0:
-            closest_map[t.name] = towns[1].name
-        elif i == len(towns) - 1:
-            closest_map[t.name] = towns[i - 1].name
-        else:
-            left_t = towns[i - 1]
-            right_t = towns[i + 1]
-
-            dist_left = t.start_position - left_t.end_position
-            dist_right = right_t.start_position - t.end_position
-
-            if dist_left <= dist_right:
-                closest_map[t.name] = left_t.name
-            else:
-                closest_map[t.name] = right_t.name
-
-    lines = []
-    for t_name in target_towns:
-        if t_name in closest_map:
-            lines.append(closest_map[t_name])
-
-    if lines:
-        out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def main() -> None:
-    obs_path = BASE_DIR / "in" / "ut.txt"
-    if not obs_path.exists():
-        return
-    observation = load_road_observation(obs_path)
-
-    task2(observation)
-    task3(observation)
-    task4(observation)
-    task5(observation)
-    task6(observation)
-
-
-if __name__ == "__main__":
-    main()
+Act as an expert Java software engineer. I need you to write comprehensive unit tests for a shopping cart system. 
+
+Here are your strict constraints:
+1. You must use PURE JUnit 5 (`org.junit.jupiter.api`).
+2. You MUST NOT use Mockito, EasyMock, or any other third-party mocking libraries. 
+3. Because mocking libraries are forbidden, you must create manual stubs or fakes (e.g., using inner classes or lambdas) for the `InventoryService` and `DiscountStrategy` interfaces to test the `Cart` class.
+
+Here are the test scenarios you need to cover for the `Cart` class:
+- Successfully adding an item when there is sufficient inventory.
+- Throwing an `IllegalArgumentException` when adding an item with a quantity of 0 or less.
+- Throwing an `IllegalStateException` when the `InventoryService` indicates there is not enough stock.
+- Accurately calculating the checkout total with multiple items and a 0.0 discount.
+- Accurately calculating the checkout total when the `DiscountStrategy` applies a discount.
+- Ensuring the checkout total never drops below 0.0, even if the `DiscountStrategy` returns a discount larger than the subtotal.
+
+Here is the codebase:
+
+```java
+// Item.java
+import java.util.Objects;
+
+public class Item {
+    private String id;
+    private String name;
+    private double price;
+
+    public Item(String id, String name, double price) {
+        this.id = id;
+        this.name = name;
+        this.price = price;
+    }
+
+    public String getId() { return id; }
+    public String getName() { return name; }
+    public double getPrice() { return price; }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        Item item = (Item) o;
+        return Double.compare(item.price, price) == 0 &&
+               Objects.equals(id, item.id) &&
+               Objects.equals(name, item.name);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, name, price);
+    }
+}
+
+// InventoryService.java
+public interface InventoryService {
+    boolean isAvailable(String itemId, int quantity);
+}
+
+// DiscountStrategy.java
+public interface DiscountStrategy {
+    double calculateDiscount(double subtotal);
+}
+
+// Cart.java
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+public class Cart {
+    private final Map<Item, Integer> items = new HashMap<>();
+    private final InventoryService inventoryService;
+    private final DiscountStrategy discountStrategy;
+
+    public Cart(InventoryService inventoryService, DiscountStrategy discountStrategy) {
+        this.inventoryService = inventoryService;
+        this.discountStrategy = discountStrategy;
+    }
+
+    public void addItem(Item item, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be greater than zero.");
+        }
+        
+        if (!inventoryService.isAvailable(item.getId(), quantity)) {
+            throw new IllegalStateException("Not enough stock available for item: " + item.getName());
+        }
+
+        items.put(item, items.getOrDefault(item, 0) + quantity);
+    }
+
+    public double calculateCheckoutTotal() {
+        double subtotal = 0.0;
+        
+        for (Map.Entry<Item, Integer> entry : items.entrySet()) {
+            subtotal += entry.getKey().getPrice() * entry.getValue();
+        }
+
+        double discount = discountStrategy.calculateDiscount(subtotal);
+        
+        return Math.max(0.0, subtotal - discount);
+    }
+
+    public Map<Item, Integer> getItems() {
+        return Collections.unmodifiableMap(items);
+    }
+}
+
+//CartTest.java
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+
+class CartTest {
+
+    @Test
+    void addItem_SufficientInventory_ItemAddedToCart() {
+        
+    }
+
+    @Test
+    void addItem_ZeroOrNegativeQuantity_ThrowsIllegalArgumentException() {
+        
+    }
+
+    @Test
+    void addItem_InsufficientInventory_ThrowsIllegalStateException() {
+        
+    }
+
+    @Test
+    void calculateCheckoutTotal_NoDiscount_ReturnsExactSubtotal() {
+        
+    }
+
+    @Test
+    void calculateCheckoutTotal_WithDiscount_ReturnsDiscountedTotal() {
+        
+    }
+
+    @Test
+    void calculateCheckoutTotal_DiscountExceedsSubtotal_ReturnsZero() {
+        
+    }
+}
+
+Please complete the CartTest.java file.
+At the end of your response, include the whole completed java file in one piece between <answer> </answer> tags.

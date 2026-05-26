@@ -1,0 +1,338 @@
+Translate the provided Python traffic parser to modern C++.
+
+Requirements:
+
+Structures: Convert @dataclass and Enum to C++ classes and enum class. Map Python Optional to the most efficient C++ equivalent.
+I/O: Use std::filesystem for path resolution (BASE_DIR / "in") and directory creation ("out").
+Parsing: Replace split(), strip(), and isdigit() with the most appropriate C++ alternative.
+Logic: Strictly preserve the algorithms, math, and output formats for task2() through task6().
+Architecture: The output should be a single-file C++ program with the exact functionality of the original python script.
+At the end of your response, include the whole completed c++ file in one piece between <answer> </answer> tags. do not use any comments in your code.
+
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import Optional
+
+BASE_DIR = Path(__file__).parent
+
+
+class EventKind(Enum):
+    SPEED_LIMIT = "speed_limit"
+    TOWN_START = "town_start"
+    TOWN_END = "town_end"
+    JUNCTION = "junction"
+    SPEED_RESET = "speed_reset"
+
+
+@dataclass(frozen=True)
+class RoadEvent:
+    position: int
+    kind: EventKind
+    raw_value: str
+    speed_limit: Optional[int] = None
+    town_name: Optional[str] = None
+
+
+@dataclass
+class TownSection:
+    name: str
+    start_position: int
+    end_position: int
+
+
+@dataclass
+class SpeedLimitSection:
+    limit: int
+    start_position: int
+    end_position: int
+
+
+@dataclass
+class RoadObservation:
+    road_length: int
+    events: list[RoadEvent] = field(default_factory=list)
+    towns: list[TownSection] = field(default_factory=list)
+    speed_limits: list[SpeedLimitSection] = field(default_factory=list)
+
+    def add_event(self, event: RoadEvent) -> None:
+        self.events.append(event)
+
+    def add_town(self, town: TownSection) -> None:
+        self.towns.append(town)
+
+    def add_speed_limit(self, speed_limit: SpeedLimitSection) -> None:
+        self.speed_limits.append(speed_limit)
+
+    def sort_events(self) -> None:
+        self.events.sort(key=lambda event: event.position)
+
+
+class RoadDataParser:
+    def __init__(self, source: str | Path) -> None:
+        self.source = Path(source)
+
+    def parse(self) -> RoadObservation:
+        lines = self._read_lines()
+        if not lines:
+            raise ValueError("The input file is empty.")
+
+        road_length = int(lines[0])
+        observation = RoadObservation(road_length=road_length)
+
+        active_town_name: Optional[str] = None
+        active_town_start: Optional[int] = None
+        active_limit_val: Optional[int] = None
+        active_limit_start: Optional[int] = None
+
+        for line in lines[1:]:
+            position, token = self._parse_line(line)
+            event = self._build_event(position, token)
+            observation.add_event(event)
+
+            if event.kind is EventKind.TOWN_START:
+                active_town_name = event.town_name
+                active_town_start = position
+            elif event.kind is EventKind.TOWN_END:
+                if active_town_name is not None and active_town_start is not None:
+                    observation.add_town(
+                        TownSection(active_town_name, active_town_start, position)
+                    )
+                    active_town_name = None
+                    active_town_start = None
+
+            if event.kind is EventKind.SPEED_LIMIT:
+                if active_limit_val is not None and active_limit_start is not None:
+                    observation.add_speed_limit(
+                        SpeedLimitSection(
+                            active_limit_val, active_limit_start, position
+                        )
+                    )
+                active_limit_val = event.speed_limit
+                active_limit_start = position
+            elif event.kind in (EventKind.SPEED_RESET, EventKind.JUNCTION):
+                if active_limit_val is not None and active_limit_start is not None:
+                    observation.add_speed_limit(
+                        SpeedLimitSection(
+                            active_limit_val, active_limit_start, position
+                        )
+                    )
+                    active_limit_val = None
+                    active_limit_start = None
+
+        if active_limit_val is not None and active_limit_start is not None:
+            observation.add_speed_limit(
+                SpeedLimitSection(active_limit_val, active_limit_start, road_length)
+            )
+
+        observation.sort_events()
+        return observation
+
+    def _read_lines(self) -> list[str]:
+        return [
+            line.strip()
+            for line in self.source.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+
+    @staticmethod
+    def _parse_line(line: str) -> tuple[int, str]:
+        parts = line.split(maxsplit=1)
+        return int(parts[0]), parts[1].strip()
+
+    @staticmethod
+    def _build_event(position: int, token: str) -> RoadEvent:
+        if token == "#":
+            return RoadEvent(
+                position=position, kind=EventKind.JUNCTION, raw_value=token
+            )
+        if token == "%":
+            return RoadEvent(
+                position=position, kind=EventKind.SPEED_RESET, raw_value=token
+            )
+        if token == "]":
+            return RoadEvent(
+                position=position, kind=EventKind.TOWN_END, raw_value=token
+            )
+        if token.isdigit():
+            return RoadEvent(
+                position=position,
+                kind=EventKind.SPEED_LIMIT,
+                raw_value=token,
+                speed_limit=int(token),
+            )
+        return RoadEvent(
+            position=position,
+            kind=EventKind.TOWN_START,
+            raw_value=token,
+            town_name=token,
+        )
+
+
+def load_road_observation(path: str | Path | None = None) -> RoadObservation:
+    if path is None:
+        path = BASE_DIR / "in" / "ut.txt"
+    else:
+        path = Path(path)
+        if not path.is_absolute():
+            path = BASE_DIR / path
+    return RoadDataParser(path).parse()
+
+
+def task2(road_observation: RoadObservation):
+    out_path = BASE_DIR / "out" / "task2.txt"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        for town in road_observation.towns:
+            f.write(f"{town.name}\n")
+
+
+def task3(road_observation: RoadObservation):
+    dist_file = BASE_DIR / "in" / "3distance.txt"
+    if not dist_file.exists():
+        return
+
+    x_km = float(dist_file.read_text().strip())
+    limit_meters = int(x_km * 1000)
+
+    # All points where speed limit could potentially change
+    critical_points = set([0, road_observation.road_length, limit_meters])
+    for e in road_observation.events:
+        critical_points.add(e.position)
+
+    sorted_points = sorted(
+        [p for p in critical_points if 0 <= p <= road_observation.road_length]
+    )
+
+    min_speed = 90
+
+    # Check the speed in every segment within the first X km
+    for i in range(len(sorted_points) - 1):
+        start, end = sorted_points[i], sorted_points[i + 1]
+        if start >= limit_meters:
+            break
+
+        # Midpoint for checking properties of the segment
+        mid = (start + end) / 2
+
+        # 1. Check for active speed limit sign
+        current_speed = None
+        for sl in road_observation.speed_limits:
+            if sl.start_position <= mid <= sl.end_position:
+                current_speed = sl.limit
+                break
+
+        if current_speed is None:
+            # 2. Check if inside a town
+            is_inside_town = False
+            for town in road_observation.towns:
+                if town.start_position <= mid <= town.end_position:
+                    is_inside_town = True
+                    break
+            current_speed = 50 if is_inside_town else 90
+
+        if current_speed < min_speed:
+            min_speed = current_speed
+
+    out_path = BASE_DIR / "out" / "task3.txt"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(str(min_speed))
+
+
+def task4(road_observation: RoadObservation):
+    total_town_len = sum(
+        t.end_position - t.start_position for t in road_observation.towns
+    )
+    percentage = (total_town_len / road_observation.road_length) * 100
+    out_path = BASE_DIR / "out" / "task4.txt"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(f"{percentage:.2f}")
+
+
+def task5(road_observation: RoadObservation):
+    limit_file = BASE_DIR / "in" / "5limit.txt"
+    if not limit_file.exists():
+        return
+
+    town_names = limit_file.read_text().splitlines()
+    out_path = BASE_DIR / "out" / "task5.txt"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        for name in town_names:
+            name = name.strip()
+            if not name:
+                continue
+
+            # Find town section
+            town = next((t for t in road_observation.towns if t.name == name), None)
+            if town:
+                # Count speed limit signs within the town boundaries
+                signs = sum(
+                    1
+                    for e in road_observation.events
+                    if e.kind == EventKind.SPEED_LIMIT
+                    and town.start_position <= e.position <= town.end_position
+                )
+                length = town.end_position - town.start_position
+                f.write(f"{name},{signs},{length}\n")
+
+
+def task6(road_observation: RoadObservation):
+    closest_file = BASE_DIR / "in" / "6closest.txt"
+    if not closest_file.exists():
+        return
+
+    target_towns = closest_file.read_text().splitlines()
+    towns = road_observation.towns  # These are sorted by position based on parser logic
+
+    out_path = BASE_DIR / "out" / "task6.txt"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        for name in target_towns:
+            name = name.strip()
+            if not name:
+                continue
+
+            idx = next((i for i, t in enumerate(towns) if t.name == name), -1)
+            if idx == -1:
+                continue
+
+            best_neighbor = ""
+            min_dist = float("inf")
+
+            # Check previous town
+            if idx > 0:
+                dist_prev = towns[idx].start_position - towns[idx - 1].end_position
+                min_dist = dist_prev
+                best_neighbor = towns[idx - 1].name
+
+            # Check next town
+            if idx < len(towns) - 1:
+                dist_next = towns[idx + 1].start_position - towns[idx].end_position
+                # Use < instead of <= because if equal, we keep the one closer to start (prev)
+                if dist_next < min_dist:
+                    best_neighbor = towns[idx + 1].name
+
+            f.write(f"{best_neighbor}\n")
+
+
+def main() -> None:
+    obs_path = BASE_DIR / "in" / "ut.txt"
+    if not obs_path.exists():
+        return
+    observation = load_road_observation(obs_path)
+
+    task2(observation)
+    task3(observation)
+    task4(observation)
+    task5(observation)
+    task6(observation)
+
+
+if __name__ == "__main__":
+    main()
