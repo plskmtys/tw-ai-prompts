@@ -20,13 +20,14 @@ include dual carriageways or motorways. The first line of the file gives the len
 observed journey in metres. The following lines, whose maximum number is 2000, contain two
 values each. The first is the distance from the start of the observation in metres, the second,
 which is separated from the first by a single space, can be of several types:
-- numeric value: indicates a speed limit sign, gives the speed limit from that point
+
+* numeric value: indicates a speed limit sign, gives the speed limit from that point
 onwards (its value is an integer between 10 and 90);
-- a text of at least four, at most thirty characters: a settlement with the given name
+* a text of at least four, at most thirty characters: a settlement with the given name
 starts at the given point;
-- closing square bracket (]) character: indicates the end of the settlement;
-- hash mark (#): indicates an access road or crossroad;
-- percent sign (%): indicates a sign cancelling a speed limit.
+* closing square bracket (]) character: indicates the end of the settlement;
+* hash mark (#): indicates an access road or crossroad;
+* percent sign (%): indicates a sign cancelling a speed limit.
 The data are arranged into increasing order by distance.
 There can be several speed limit signs without a cancelling sign. Before a cancelling sign
 there is a speed limit sign for sure.
@@ -34,8 +35,7 @@ It is known that the beginning and the end of the observation are points outside
 and that each settlement is crossed only once.
 Create a program that answers the following questions. Save the source code of the program
 as speed. When writing the program, you do not have to check the correctness and validity of
-the data given by the user. If you have to read or display a decimal number, the use of both
-decimal point and decimal comma are accepted.
+the data given by the user.
 
 ut.txt example:
 105601
@@ -55,6 +55,7 @@ ut.txt example:
 …
 
 subtasks:
+
 1. Read and store the data from file ./in/ut.txt.
 2. Display the names of the settlements crossed during the journey. Display the name of each
 settlement in a new line. Write this list to ./out/task2.txt.
@@ -65,10 +66,12 @@ section. Take into account that a speed limit can be set not only by a speed lim
 total length of the journey is given in the first line of the input file. Display the result with
 an accuracy of two decimal figures. Write the result to ./out/task4.txt.
 5. Read settlement names (one per line) from ./in/5limit.txt and for each settlement determine:
-- the number of speed limit signs;
-- the length of the section within the settlement.
+
+* the number of speed limit signs;
+* the length of the section within the settlement.
 Write one line per settlement to ./out/task5.txt using this exact format:
 <settlement_name>,<speed_limit_sign_count>,<length_in_meters>
+
 6. Read a single settlement name from ./in/6closest.txt. Give the name of the settlement closest to the entered settlement. (The distance between
 two settlements is the difference between the end of the previous settlement and the start of
 the next settlement on the road.) If the distance to the two neighbouring settlements is the
@@ -85,7 +88,7 @@ Inside settlement: 50 km/h
 
 Line 1: Total journey length in meters (integer).
 Remaining Lines (max 2000): Space-separated pairs of <distance_in_meters>
-<event> sorted in ascending order of distance.
+ sorted in ascending order of distance.
 
 ## Event Types:
 
@@ -104,18 +107,13 @@ default limit (50 or 90).
 
 ## Guarantees & Constraints:
 
-- The journey always begins and ends outside of a settlement.
-
-- Each settlement is crossed exactly once.
-
-- A % event will only appear if there is an active speed limit sign to cancel.
-
-- Float outputs must use a dot (.) as the decimal separator.
-
-- You can assume that every file that program has to read/write exists and the
-  program has read/write access to it. The input files are in the "./in/" folder, and the output files should go into the "./out" folder.
-
-- Pay attention to type safety to comply with pylance and pyright.
+* The journey always begins and ends outside of a settlement.
+* Each settlement is crossed exactly once.
+* A % event will only appear if there is an active speed limit sign to cancel.
+* Float outputs must use a dot (.) as the decimal separator.
+* You can assume that every file that program has to read/write exists and the
+program has read/write access to it. The input files are in the "./in/" folder, and the output files should go into the "./out" folder.
+* Pay attention to type safety to comply with pylance and pyright.
 
 At the end of your response, include the whole completed python file in one piece between <answer> </answer> tags. do not use any comments in your code.
 
@@ -128,9 +126,11 @@ from typing import List, Tuple
 
 @dataclass
 class Event:
+    pass
 
 @dataclass
 class Settlement:
+    pass
 
 def main() -> None:
     os.makedirs("./out", exist_ok=True)
@@ -142,6 +142,7 @@ def main() -> None:
     solve_task5(settlements)
     solve_task6(settlements)
 
-if name == '**main**':
+if __name__ == '__main__':
     main()
+
 ```

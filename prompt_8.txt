@@ -3,10 +3,11 @@ Translate the provided Python traffic parser to modern C++.
 Requirements:
 
 Structures: Convert @dataclass and Enum to C++ classes and enum class. Map Python Optional to the most efficient C++ equivalent.
-I/O: Use std::filesystem for path resolution (BASE_DIR / "in") and directory creation ("out").
+I/O: Use std::filesystem for path resolution ("./in" and "./out"). The necessary directories exist, but it may be necessary to create files. The executable will be run from the same folder as your generated source file (or the python reference).
 Parsing: Replace split(), strip(), and isdigit() with the most appropriate C++ alternative.
 Logic: Strictly preserve the algorithms, math, and output formats for task2() through task6().
 Architecture: The output should be a single-file C++ program with the exact functionality of the original python script.
+Ensure the code compiles under the C++17 standard.
 At the end of your response, include the whole completed c++ file in one piece between <answer> </answer> tags. do not use any comments in your code.
 
 

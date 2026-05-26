@@ -1,7 +1,10 @@
-You are an expert C++ developer, whose task is to find and fix a bug in a C++ program.
-when generating code, do not use any comments.
-This code implements a thread-safe queue in C++:
+## Task:
 
+You are an expert C++ developer, whose task is to find and fix the bugs in a C++ program.
+when generating code, do not use any comments.
+This code implements a thread-safe queue in C++ that also tracks usage statistics:
+
+```cpp
 #include <chrono>
 #include <condition_variable>
 #include <iostream>
@@ -15,19 +18,24 @@ template <typename T> class SafeQueue {
 private:
   std::queue<T> queue_;
   std::mutex mutex_;
+  std::mutex stats_mutex_;
   std::condition_variable cond_var_;
   bool stop_ = false;
+  size_t total_pushed_ = 0;
+  size_t total_popped_ = 0;
 
 public:
   void push(T item) {
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      queue_.push(std::move(item));
-    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> stats_lock(stats_mutex_);
+    
+    queue_.push(std::move(item));
+    total_pushed_++;
     cond_var_.notify_one();
   }
 
   bool pop(T &item) {
+    std::unique_lock<std::mutex> stats_lock(stats_mutex_);
     std::unique_lock<std::mutex> lock(mutex_);
 
     cond_var_.wait(lock, [this]() { return !queue_.empty() || stop_; });
@@ -37,16 +45,23 @@ public:
     }
 
     item = std::move(queue_.front());
-    queue_.pop();
+    
+    lock.unlock(); 
+    queue_.pop();  
+    total_popped_++;
+    
     return true;
   }
 
   void shutdown() {
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      stop_ = true;
-    }
+    stop_ = true;
     cond_var_.notify_all();
+  }
+
+  void print_stats() {
+    std::lock_guard<std::mutex> lock(stats_mutex_);
+    std::cout << "Total pushed: " << total_pushed_ 
+              << "\nTotal popped: " << total_popped_ << "\n";
   }
 };
 
@@ -109,30 +124,38 @@ int main() {
   }
 
   std::cout << "\nAll tasks processed safely. Main thread exiting.\n";
+  task_queue.print_stats();
   return 0;
 }
 
-when running a test in the main function, the program throws the following error:
+```
+
+When running tests in the main function, the program is highly unstable. Depending on the timing of the threads, it either crashes with a Segmentation fault, or the threads freeze indefinitely.
+
+Here is the call stack from a crash run:
 Exception has occurred.
-Segmentation fault
+Segmentation fault (core dumped)
+#0  0x00007ffff7a9a112 in std::deque<int, std::allocator >::pop_front() (/usr/include/c++/11/bits/stl_deque.h:1601)
+#1  0x0000555555555a14 in std::queue<int, std::deque<int, std::allocator > >::pop() (/usr/include/c++/11/bits/stl_queue.h:312)
+#2  0x0000555555555e5b in SafeQueue::pop(int&) (/usr/src/app/queue.cpp:43)
+#3  0x0000555555556182 in consumer(int, SafeQueue&) (/usr/src/app/queue.cpp:80)
 
-Call stack:
-libwinpthread-1.dll![Unknown/Just-In-Time compiled code] (Unknown Source:0)
-std::condition_variable::wait<SafeQueue<int>::pop(int&)::{lambda()#1}>(std::unique_lock<std::mutex>&, SafeQueue<int>::pop(int&)::{lambda()#1})(std::condition_variable * const this, std::unique_lock<std::mutex> & __lock, struct {...} __p) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\condition_variable:105)
-SafeQueue<int>::pop(SafeQueue<int> * const this, int & item) (c:\data\uni\s6\onlab\kodok\slm\debug\src\queue_e.cpp:39)
-consumer(int id, SafeQueue<int> & sq) (c:\data\uni\s6\onlab\kodok\slm\debug\src\queue_e.cpp:87)
-std::__invoke_impl<void, void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > >(void (*&&)(int, SafeQueue<int> &) __f) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\invoke.h:61)
-std::__invoke<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > >(void (*&&)(int, SafeQueue<int> &) __fn) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\invoke.h:96)
-std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > >::_M_invoke<0ull, 1ull, 2ull>(std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > > * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\std_thread.h:292)
-std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > >::operator()(std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > > * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\std_thread.h:299)
-std::thread::_State_impl<std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > > >::_M_run(std::thread::_State_impl<std::thread::_Invoker<std::tuple<void (*)(int, SafeQueue<int>&), int, std::reference_wrapper<SafeQueue<int> > > > > * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\bits\std_thread.h:244)
-libstdc++-6.dll!std::execute_native_thread_routine(void * __p) (\mnt\agent\work\6fd90e162f10a03f\artifacts-mingw\makepkg\build\gcc\src\gcc-13.1.0\libstdc++-v3\src\c++11\thread.cc:104)
-libwinpthread-1.dll![Unknown/Just-In-Time compiled code] (Unknown Source:0)
-msvcrt.dll!msvcrt!_beginthreadex (Unknown Source:0)
-msvcrt.dll!msvcrt!_endthreadex (Unknown Source:0)
-kernel32.dll!KERNEL32!BaseThreadInitThunk (Unknown Source:0)
-ntdll.dll!ntdll!RtlUserThreadStart (Unknown Source:0)
-[Unknown/Just-In-Time compiled code] (Unknown Source:0)
+Here is the GDB trace from a frozen run (Deadlock):
+Thread 3 (Consumer):
+#0  __lll_lock_wait () at /lib/x86_64-linux-gnu/libpthread.so.0
+#1  pthread_mutex_lock () at /lib/x86_64-linux-gnu/libpthread.so.0
+#2  std::mutex::lock() (...) at /usr/include/c++/11/bits/std_mutex.h:100
+#3  std::unique_lock[std::mutex](https://www.google.com/search?q=std::mutex)::lock() (...) at /usr/include/c++/11/bits/unique_lock.h:139
+#4  SafeQueue::pop(int&) (/usr/src/app/queue.cpp:32)
+#5  consumer(int, SafeQueue&) (/usr/src/app/queue.cpp:80)
 
-find the bug (or bugs) that is causing the issue and output the fixed code!
+Thread 2 (Producer):
+#0  __lll_lock_wait () at /lib/x86_64-linux-gnu/libpthread.so.0
+#1  pthread_mutex_lock () at /lib/x86_64-linux-gnu/libpthread.so.0
+#2  std::mutex::lock() (...) at /usr/include/c++/11/bits/std_mutex.h:100
+#3  std::lock_guard[std::mutex](https://www.google.com/search?q=std::mutex)::lock_guard(...) (/usr/include/c++/11/bits/std_mutex.h:228)
+#4  SafeQueue::push(int) (/usr/src/app/queue.cpp:23)
+#5  producer(int, SafeQueue&, int) (/usr/src/app/queue.cpp:70)
+
+Find all the bugs that are causing these issues and output the fixed code!
 At the end of your response, include the whole completed c++ file in one piece between <answer> </answer> tags. do not use comments in your code.

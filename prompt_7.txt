@@ -97,5 +97,5 @@ public class Cart {
     }
 }
 
-Please create a complete `CartTest.java` file under the `tests` folder.
+Please create a complete `CartTest.java` file. do not use package declarations.
 At the end of your response, include the whole completed CartTest.java file in one piece between <answer> </answer> tags. do not use any comments in your code.

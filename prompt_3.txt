@@ -2,6 +2,7 @@ You are an expert C++ developer, whose task is to find and fix a bug in a C++ pr
 when generating code, do not use any comments.
 This code implements a doubly linked list and an LRU cache in C++.
 
+```cpp
 #include <chrono>
 #include <iostream>
 #include <optional>
@@ -153,18 +154,20 @@ public:
   size_t size() const { return cache_.size(); }
 };
 
+```
+
 when running a black-box test in the main function, the program throws the following error:
 Exception has occurred.
 Segmentation fault
 
 Call stack:
-std::_Optional_payload_base<int>::_Storage<int, true>::_Storage<int&>(std::_Optional_payload_base<int>::_Storage<int, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:214)
-std::_Optional_payload_base<int>::_Optional_payload_base<int&>(std::_Optional_payload_base<int> * const this, std::in_place_t __tag) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:126)
+std::_Optional_payload_base::_Storage<int, true>::_Storage<int&>(std::_Optional_payload_base::_Storage<int, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:214)
+std::_Optional_payload_base::_Optional_payload_base<int&>(std::_Optional_payload_base * const this, std::in_place_t __tag) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:126)
 std::_Optional_payload<int, true, true, true>::_Optional_payload_base<int&>(std::_Optional_payload<int, true, true, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:339)
 std::_Optional_base<int, true, true>::_Optional_base<int&, false>(std::_Optional_base<int, true, true> * const this) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:650)
-std::optional<int>::optional<int&, true>(std::optional<int> * const this, int & __t) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:749)
-LRUCache<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int>::get(LRUCache<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int> * const this, const std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > & key) (c:\data\uni\s6\onlab\kodok\slm\debug\src\lru_e.cpp:126)
+std::optional::optional<int&, true>(std::optional * const this, int & __t) (c:\Users\matyas\AppData\Local\Programs\CLion\bin\mingw\lib\gcc\x86_64-w64-mingw32\13.1.0\include\c++\optional:749)
+LRUCache<std::__cxx11::basic_string<char, std::char_traits, std::allocator >, int>::get(LRUCache<std::__cxx11::basic_string<char, std::char_traits, std::allocator >, int> * const this, const std::__cxx11::basic_string<char, std::char_traits, std::allocator > & key) (c:\data\uni\s6\onlab\kodok\slm\debug\src\lru_e.cpp:126)
 main() (c:\data\uni\s6\onlab\kodok\slm\debug\src\lru_e.cpp:159)
 
 find the bug (or bugs) that is causing the issue and output the fixed code!
-At the end of your response, include the whole completed c++ file in one piece between <answer> </answer> tags. do not use any comments in your code.
+At the end of your response, include the whole completed c++ file in one piece between <answer> </answer> tags. Note: Do not write a main() function in your output, as this file will be imported into another file that already contains one. do not use any comments in your code.

@@ -144,4 +144,5 @@ class CartTest {
 }
 
 Please complete the CartTest.java file.
+when generating code, do not use any comments.
 At the end of your response, include the whole completed java file in one piece between <answer> </answer> tags.

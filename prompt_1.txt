@@ -39,7 +39,7 @@ default limit (50 or 90).
 - Float outputs must use a dot (.) as the decimal separator.
 
 - You can assume that every file that program has to read/write exists and the
-  program has read/write access to it. the input files are in the "./in/" folder, and the output files should go into the "./out" folder.
+  program has read/write access to it. the input files are in the "./in/" folder, and the output files should go into the "./out/" folder.
 
 - Pay attention to type safety to comply with pylance and pyright.
 
@@ -155,7 +155,7 @@ class RoadDataParser:
                     )
                 active_limit_val = event.speed_limit
                 active_limit_start = position
-            elif event.kind in (EventKind.SPEED_RESET, EventKind.JUNCTION):
+            elif event.kind in (EventKind.SPEED_RESET, EventKind.JUNCTION, EventKind.TOWN_START, EventKind.TOWN_END):
                 if active_limit_val is not None and active_limit_start is not None:
                     observation.add_speed_limit(
                         SpeedLimitSection(
